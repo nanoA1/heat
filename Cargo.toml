@@ -1,0 +1,25 @@
+[package]
+name = "heat"
+version = "2.5.0"
+edition = "2021"
+
+[[bin]]
+name = "heat"
+path = "src/main.rs"
+
+[[bin]]
+name = "heat_terminal"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+clap = { version = "4.5", features = ["derive"] }
+notify = "6.1"
+oxc_allocator = "0.30"
+oxc_parser = "0.30"
+oxc_ast = "0.30"
+oxc_span = "0.30"
+oxc_semantic = "0.30"
+oxc_transformer = "0.30"
+oxc_codegen = "0.30"

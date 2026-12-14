@@ -1,0 +1,160 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Heat Terminal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E🔥%3C/text%3E%3C/svg%3E" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0b0d10; color: #e5e7eb; font-family: 'Cascadia Code', Consolas, monospace; height: 100vh; display: flex; flex-direction: column; }
+    .tab-bar { background: #14171f; border-bottom: 1px solid #252a36; display: flex; align-items: center; padding: 0 0.75rem; height: 44px; gap: 6px; }
+    .brand { display: flex; align-items: center; gap: 6px; font-weight: bold; color: #ff7b00; margin-right: 10px; font-family: system-ui, sans-serif; }
+    .tab { background: #1c202b; color: #9ca3af; border: 1px solid #2a303e; border-bottom: none; padding: 6px 14px; border-radius: 8px 8px 0 0; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 7px; font-family: system-ui, sans-serif; }
+    .tab.active { background: #0b0d10; color: #ffffff; border-color: #ff6a00; font-weight: 600; }
+    .plus-btn { background: #1f2430; color: #ff8800; border: 1px solid #303746; width: 28px; height: 28px; border-radius: 6px; font-size: 18px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .plus-btn:hover { background: #ff5500; color: white; }
+    .cloud-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; font-family: system-ui, sans-serif; }
+    .key-pill { background: #1c202b; border: 1px solid #303746; color: #ffb700; padding: 4px 10px; border-radius: 6px; font-family: Consolas, monospace; font-size: 12.5px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .key-pill:hover { border-color: #ffb700; background: #252a36; }
+    .activate-btn { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #0b0d10; border: none; padding: 5px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer; text-decoration: none; display: flex; align-items: center; gap: 5px; }
+    .activate-btn:hover { opacity: 0.9; }
+    .pane { display: none; flex: 1; flex-direction: column; padding: 1rem; overflow: hidden; }
+    .pane.active { display: flex; }
+    .output { flex: 1; overflow-y: auto; white-space: pre-wrap; line-height: 1.5; font-size: 14px; padding-bottom: 1rem; }
+    .input-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid #1f2430; padding-top: 0.75rem; }
+    .prompt { color: #ff7b00; font-weight: bold; }
+    input { flex: 1; background: transparent; border: none; color: #fff; font-family: inherit; font-size: 14px; outline: none; }
+  </style>
+</head>
+<body>
+  <div class="tab-bar" id="tabBar">
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 32 32">
+        <defs>
+          <linearGradient id="heatGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#ff3b00" />
+            <stop offset="50%" stop-color="#ff7b00" />
+            <stop offset="100%" stop-color="#ffd000" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#heatGrad)" d="M17.5 2C17.5 2 24 8.5 24 15.5C24 19.2 22.1 22.4 19.3 24.3C20.2 21.8 19.8 18.8 17.5 16.5C17.5 16.5 18 20.5 15 22.5C12.5 24.2 12 27.2 13.8 29.5C9.8 28.2 7 24.4 7 19.8C7 13.5 12.2 8.2 14.5 5.5C14.2 8.2 15.5 10.2 17.5 11.2C16.8 8.2 17.5 2 17.5 2Z"/>
+      </svg>
+      HEAT
+    </div>
+    <button class="plus-btn" id="addTabBtn" title="New Terminal Tab">+</button>
+    <div class="cloud-controls">
+      <button class="key-pill" id="copyKeyBtn" title="Click to copy 16-digit key">
+        <span>🔑</span>
+        <span id="keyText">Generating key...</span>
+      </button>
+      <a class="activate-btn" id="openPortalBtn" href="#" target="_blank">☁️ Activate Heat-Cloud</a>
+    </div>
+  </div>
+  <div id="panes"></div>
+  <script>
+    const PROJECT_ID = "padpjnukwcdihisvhqix";
+    const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBhZHBqbnVrd2NkaWhpc3ZocWl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTc0NzUsImV4cCI6MjExMjU3MzQ3NX0.2Zl1fk4IsgG-2ksAlnL0fmWQPObSMVII6o_PN6hE0KM";
+    const SUPABASE_URL = ["https:", "", PROJECT_ID + ".supabase.co"].join("/");
+    const PORTAL_URL = ["https:", "", "nanotecio.github.io", "Heat-Cloud", ""].join("/");
+
+    const tabBar = document.getElementById('tabBar');
+    const addTabBtn = document.getElementById('addTabBtn');
+    const panesContainer = document.getElementById('panes');
+    const copyKeyBtn = document.getElementById('copyKeyBtn');
+    const keyText = document.getElementById('keyText');
+    document.getElementById('openPortalBtn').href = PORTAL_URL;
+
+    let tabCount = 0;
+    let activeSessionKey = '';
+    const cloudIcon = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
+
+    async function syncSessionToSupabase(key, tunnelUrl = null) {
+      try {
+        await fetch(SUPABASE_URL + "/rest/v1/heat_sessions", {
+          method: "POST",
+          headers: {
+            "apikey": ANON_KEY,
+            "Authorization": "Bearer " + ANON_KEY,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates"
+          },
+          body: JSON.stringify({ session_key: key, tunnel_url: tunnelUrl, status: "active", updated_at: new Date().toISOString() })
+        });
+      } catch (err) { console.error(err); }
+    }
+
+    copyKeyBtn.onclick = async () => {
+      if (!activeSessionKey) return;
+      await navigator.clipboard.writeText(activeSessionKey);
+      const old = keyText.textContent;
+      keyText.textContent = '✅ Copied!';
+      setTimeout(() => { keyText.textContent = old; }, 1500);
+    };
+
+    function createTab(title, welcomeMsg, iconHtml = '') {
+      const id = 'tab_' + (++tabCount);
+      const tab = document.createElement('button');
+      tab.className = 'tab';
+      tab.innerHTML = iconHtml + '<span>&gt; ' + title + '</span>';
+      tab.dataset.target = id;
+
+      const pane = document.createElement('div');
+      pane.className = 'pane';
+      pane.id = id;
+      pane.innerHTML = '<div class="output">' + welcomeMsg + '\n</div><div class="input-row"><span class="prompt">&gt; ' + title + ':</span><input type="text" placeholder="Type command..." /></div>';
+
+      const out = pane.querySelector('.output');
+      const input = pane.querySelector('input');
+      const ws = new WebSocket("ws://localhost:4321/ws");
+
+      ws.onmessage = async (e) => {
+        const msg = e.data;
+        const keyMatch = msg.match(/(\d{16})/);
+        if (keyMatch && !activeSessionKey) {
+          activeSessionKey = keyMatch[1];
+          keyText.textContent = activeSessionKey;
+          await syncSessionToSupabase(activeSessionKey, null);
+        }
+        const cfMatch = msg.match(/(https:\/\/[^\s]+trycloudflare\.com)/);
+        if (cfMatch && activeSessionKey) {
+          await syncSessionToSupabase(activeSessionKey, cfMatch[1]);
+          const lineDiv = document.createElement('div');
+          lineDiv.innerHTML = '☁️ Synced -> <a href="' + cfMatch[1] + '" target="_blank" style="color:#38bdf8;text-decoration:underline;">' + cfMatch[1] + '</a>';
+          out.appendChild(lineDiv);
+        } else {
+          out.appendChild(document.createTextNode(msg + '\n'));
+        }
+        out.scrollTop = out.scrollHeight;
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && input.value.trim()) {
+          const cmd = input.value;
+          out.appendChild(document.createTextNode('\n> ' + cmd + '\n'));
+          ws.send(cmd);
+          input.value = '';
+        }
+      });
+
+      tab.onclick = () => activateTab(id);
+      tabBar.insertBefore(tab, addTabBtn);
+      panesContainer.appendChild(pane);
+      activateTab(id);
+    }
+
+    function activateTab(id) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.target === id));
+      document.querySelectorAll('.pane').forEach(p => {
+        const active = p.id === id;
+        p.classList.toggle('active', active);
+        if (active) p.querySelector('input').focus();
+      });
+    }
+
+    addTabBtn.onclick = () => createTab('Shell ' + (tabCount + 1), '🔥 Heat Shell Ready.');
+    createTab('Cloud Terminal', 'Cloud Terminal Ready.\nClick your 16-digit key at top-right to copy, or run: run_heat_tunnel-{localhost/3000}', cloudIcon);
+    createTab('Project Run', '⚡ Project Run Ready.\nType "heat dev" or "run_fastapi-{8000}" to start your server.');
+    activateTab('tab_1');
+  </script>
+</body>
+</html>
