@@ -726,7 +726,7 @@ fn run_turbo(project_path: &str, host_opt: Option<&str>) {
 
     if let Some(host) = host_opt {
         println!("Turbo Bridge: Building frontend + Blade backend for {} ...", host);
-        build_project(project_path);
+        build_project();
 
         let remote_cmd = "mkdir -p /opt/heat-app && cd /opt/heat-app && nohup node heat.js > blade.log 2>&1 &";
         println!("Syncing dist/, heat.js, heat-blade.js & server/ -> {}:/opt/heat-app ...", host);
