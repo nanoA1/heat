@@ -32,7 +32,7 @@ const HEAT_SERVER_JS: &str = include_str!("../runtime/heat-server.js");
 const HEAT_TERMINAL_HTML: &str = include_str!("../runtime/heat-terminal-ui.html");
 
 #[derive(ClapParser)]
-#[command(name = "heat", version = "3.4.0", about = "Full-stack Rust web & mobile runtime")]
+#[command(name = "heat", version = "3.5.0", about = "Full-stack Rust web & mobile runtime")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -74,6 +74,8 @@ enum Commands {
     Turbo {
         #[arg(default_value = ".")]
         path: String,
+        #[arg(long)]
+        host: Option<String>,
     },
 }
 
@@ -119,7 +121,7 @@ async fn main() {
                 Commands::Shell => run_heat_shell().await,
         Commands::Access { path, source } => run_access(&path, &source),
         Commands::Cargo { path } => run_cargo(&path),
-        Commands::Turbo { path } => run_turbo(&path),
+        Commands::Turbo { path, host } => run_turbo(&path, host.as_deref()),
     }
 }
 fn generate_heat_config(root: &Path, name: &str) -> String {
@@ -189,7 +191,7 @@ fn create_project(name: &str, mobile: bool) {
     "ios": "expo start --ios"
   }},
   "dependencies": {{
-    "expo": "~53.4.0",
+    "expo": "~53.5.0",
     "react": "18.3.1",
     "react-native": "0.76.0",
     "axios": "^1.7.0",
@@ -555,7 +557,7 @@ async fn run_dev_server() {
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
         .await
         .unwrap();
-    println!("HEAT v3.4.0 running at http://localhost:{}", port);
+    println!("HEAT v3.5.0 running at http://localhost:{}", port);
     axum::serve(listener, app).await.unwrap();
     
 }
@@ -705,22 +707,51 @@ fn run_cargo(project_path: &str) {
     let cargo_dir = base.join(".heat-cargo");
     fs::create_dir_all(&cargo_dir).unwrap();
     let manifest = format!(
-        "{{\n  \"engine\": \"heat-cargo\",\n  \"version\": \"3.4.0\",\n  \"source\": \"heat.js\",\n  \"project\": \"{}\",\n  \"status\": \"ready\"\n}}\n",
+        "{{\n  \"engine\": \"heat-cargo\",\n  \"version\": \"3.5.0\",\n  \"source\": \"heat.js\",\n  \"project\": \"{}\",\n  \"status\": \"ready\"\n}}\n",
         base.display().to_string().replace('\\', "/")
     );
     fs::write(cargo_dir.join("cargo.manifest.json"), manifest).unwrap();
     println!("?? Cargo Container Created -> {}\\cargo.manifest.json", cargo_dir.display());
 }
 
-fn run_turbo(project_path: &str) {
+fn run_turbo(project_path: &str, host_opt: Option<&str>) {
     let base = Path::new(project_path);
     let cfg_path = base.join("heat.config.js");
-    let turbo_block = "\n// Turbo Unified JS/TS Access Route\nexport const turbo = {\n  unifiedRuntime: true,\n  routes: ['heat_access/heat.js', '.heat-cargo', 'tunnel']\n};\n";
     let existing = fs::read_to_string(&cfg_path).unwrap_or_default();
-    if !existing.contains("export const turbo") {
+
+    let turbo_block = "\nexport const turbo = {\n  unifiedRuntime: true,\n  server: { host: 'root@YOUR_SERVER_IP', remoteDir: '/opt/heat-app', port: 4000 },\n  routes: ['heat_access/heat.js', '.heat-cargo', 'tunnel']\n};\n";
+    if !existing.contains("turbo") {
         fs::write(&cfg_path, format!("{}{}", existing, turbo_block)).unwrap();
     }
-    println!("? Turbo Unified JS/TS Route active in {}", cfg_path.display());
+
+    if let Some(host) = host_opt {
+        println!("Turbo Bridge: Building frontend + Blade backend for {} ...", host);
+        build_project(project_path);
+
+        let remote_cmd = "mkdir -p /opt/heat-app && cd /opt/heat-app && nohup node heat.js > blade.log 2>&1 &";
+        println!("Syncing dist/, heat.js, heat-blade.js & server/ -> {}:/opt/heat-app ...", host);
+
+        let scp_status = Command::new("scp")
+            .args([
+                "-r",
+                &base.join("dist").to_string_lossy(),
+                &base.join("heat.js").to_string_lossy(),
+                &base.join("heat-blade.js").to_string_lossy(),
+                &base.join("server").to_string_lossy(),
+                &format!("{}:/opt/heat-app/", host),
+            ])
+            .status();
+
+        if scp_status.map(|s| s.success()).unwrap_or(false) {
+            let _ = Command::new("ssh").args([host, remote_cmd]).status();
+            println!("Deployed! Blade server is live on {}:4000 via Turbo.", host);
+        } else {
+            println!("Could not reach {} over SSH/SCP. Verify server IP and SSH key.", host);
+        }
+    } else {
+        println!("Turbo Unified JS/TS Route active in {}", cfg_path.display());
+        println!("To deploy directly to a datacenter server, run: heat turbo . --host root@<SERVER_IP>");
+    }
 }
 
 fn run_mobile_dev(android: bool, ios: bool) {

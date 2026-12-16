@@ -1,8 +1,14 @@
 export default {
-  port: 3000,
-  title: "Heat App",
-  // Signature Heat feature: global reactive variables injected into every component
-  define: {
-    __APP_VERSION__: '"0.2.0-blaze"'
-  }
+  name: "my-heat-app",
+  apiPort: 4000,
+  turbo: {
+    unifiedRuntime: true,
+    server: {
+      host: "root@198.51.100.42", // Your datacenter server IP
+      remoteDir: "/opt/heat-apps/my-heat-app",
+      port: 4000,
+      bladeEntry: "./server/blade.js",
+    },
+    routes: ["heat_access/heat.js", ".heat-cargo", "tunnel"],
+  },
 };
