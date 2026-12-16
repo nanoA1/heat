@@ -1,4 +1,4 @@
-﻿use axum::{
+use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         Path as AxumPath,
@@ -32,7 +32,7 @@ const HEAT_SERVER_JS: &str = include_str!("../runtime/heat-server.js");
 const HEAT_TERMINAL_HTML: &str = include_str!("../runtime/heat-terminal-ui.html");
 
 #[derive(ClapParser)]
-#[command(name = "heat", version = "2.5.0", about = "Full-stack Rust web & mobile runtime")]
+#[command(name = "heat", version = "3.4.0", about = "Full-stack Rust web & mobile runtime")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -134,7 +134,7 @@ fn generate_heat_config(root: &Path, name: &str) -> String {
     };
 
     format!(
-        r#"// heat.config.js — Auto-configured from package.json
+        r#"// heat.config.js - Auto-configured from package.json
 export default {{
   name: "{}",
   target: "{}",
@@ -189,7 +189,7 @@ fn create_project(name: &str, mobile: bool) {
     "ios": "expo start --ios"
   }},
   "dependencies": {{
-    "expo": "~52.5.0",
+    "expo": "~53.4.0",
     "react": "18.3.1",
     "react-native": "0.76.0",
     "axios": "^1.7.0",
@@ -238,7 +238,7 @@ fn create_project(name: &str, mobile: bool) {
     );
     fs::write(root.join("mobile/app.json"), app_json).unwrap();
     let mobile_app = format!(
-        "import React, {{ useState }} from 'react';\nimport {{ SafeAreaView, Text, TouchableOpacity, View, StyleSheet }} from 'react-native';\n\nexport default function MobileApp() {{\n  const [count, setCount] = useState(0);\n  return (\n    <SafeAreaView style={{styles.container}}>\n      <View style={{styles.card}}>\n        <Text style={{styles.title}}>🔥 {} Mobile</Text>\n        <Text style={{styles.sub}}>Connected to heat.js & .realme</Text>\n        <Text style={{styles.count}}>Count: {{count}}</Text>\n        <TouchableOpacity style={{styles.btn}} onPress={{() => setCount(count + 1)}}>\n          <Text style={{styles.btnText}}>Increment</Text>\n        </TouchableOpacity>\n      </View>\n    </SafeAreaView>\n  );\n}}\n\nconst styles = StyleSheet.create({{\n  container: {{ flex: 1, backgroundColor: '#0b0d10', justifyContent: 'center', padding: 24 }},\n  card: {{ backgroundColor: '#14171f', padding: 24, borderRadius: 16, borderWidth: 1, borderColor: '#252a36' }},\n  title: {{ color: '#ff7b00', fontSize: 26, fontWeight: 'bold', marginBottom: 6 }},\n  sub: {{ color: '#9ca3af', marginBottom: 16 }},\n  count: {{ color: '#fff', fontSize: 20, marginBottom: 16 }},\n  btn: {{ backgroundColor: '#ff5500', padding: 14, borderRadius: 10, alignItems: 'center' }},\n  btnText: {{ color: '#fff', fontWeight: 'bold' }}\n}});\n",
+        "import React, {{ useState }} from 'react';\nimport {{ SafeAreaView, Text, TouchableOpacity, View, StyleSheet }} from 'react-native';\n\nexport default function MobileApp() {{\n  const [count, setCount] = useState(0);\n  return (\n    <SafeAreaView style={{styles.container}}>\n      <View style={{styles.card}}>\n        <Text style={{styles.title}}>?? {} Mobile</Text>\n        <Text style={{styles.sub}}>Connected to heat.js & .realme</Text>\n        <Text style={{styles.count}}>Count: {{count}}</Text>\n        <TouchableOpacity style={{styles.btn}} onPress={{() => setCount(count + 1)}}>\n          <Text style={{styles.btnText}}>Increment</Text>\n        </TouchableOpacity>\n      </View>\n    </SafeAreaView>\n  );\n}}\n\nconst styles = StyleSheet.create({{\n  container: {{ flex: 1, backgroundColor: '#0b0d10', justifyContent: 'center', padding: 24 }},\n  card: {{ backgroundColor: '#14171f', padding: 24, borderRadius: 16, borderWidth: 1, borderColor: '#252a36' }},\n  title: {{ color: '#ff7b00', fontSize: 26, fontWeight: 'bold', marginBottom: 6 }},\n  sub: {{ color: '#9ca3af', marginBottom: 16 }},\n  count: {{ color: '#fff', fontSize: 20, marginBottom: 16 }},\n  btn: {{ backgroundColor: '#ff5500', padding: 14, borderRadius: 10, alignItems: 'center' }},\n  btnText: {{ color: '#fff', fontWeight: 'bold' }}\n}});\n",
         name
     );
     fs::write(root.join("mobile/App.js"), mobile_app).unwrap();
@@ -426,7 +426,15 @@ async fn run_heat_shell() {
             .spawn();
     }
 
+    let mut backend_child = if Path::new("heat.js").exists() {
+        println!("Auto-starting heat.js + Blade backend on http://localhost:4000 ...");
+        Command::new("node").arg("heat.js").spawn().ok()
+    } else {
+        None
+    };
     axum::serve(listener, app).await.unwrap();
+    if let Some(ref mut child) = backend_child { let _ = child.kill(); }
+    
 }
 fn build_project() {
     let dist = Path::new("dist");
@@ -540,14 +548,60 @@ async fn run_dev_server() {
             }),
         )
         .route("/@heat/ws", get(ws_handler))
+        .route("/api/*path", axum::routing::any(proxy_api))
         .route("/app/*file", get(serve_asset))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
         .await
         .unwrap();
-    println!("HEAT v2.5.0 running at http://localhost:{}", port);
+    println!("HEAT v3.4.0 running at http://localhost:{}", port);
     axum::serve(listener, app).await.unwrap();
+    
+}
+
+async fn proxy_api(req: axum::extract::Request) -> axum::response::Response {
+    use axum::body::Body;
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+
+    let path_query = req
+        .uri()
+        .path_and_query()
+        .map(|v| v.as_str())
+        .unwrap_or("/api");
+    let target_url = format!("http://127.0.0.1:4000{}", path_query);
+    let method = req.method().clone();
+    let headers = req.headers().clone();
+
+    let body_bytes = match axum::body::to_bytes(req.into_body(), 10 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(_) => return (StatusCode::BAD_REQUEST, "Invalid request body").into_response(),
+    };
+
+    let client = reqwest::Client::new();
+    let mut builder = client.request(method, &target_url).body(body_bytes);
+    for (k, v) in headers.iter() {
+        if k != "host" {
+            builder = builder.header(k, v);
+        }
+    }
+
+    match builder.send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let resp_headers = resp.headers().clone();
+            let bytes = resp.bytes().await.unwrap_or_default();
+            let mut response = (status, Body::from(bytes)).into_response();
+            *response.headers_mut() = resp_headers;
+            response
+        }
+        Err(_) => (
+            StatusCode::BAD_GATEWAY,
+            "Heat Backend (heat.js :4000) is starting or offline.",
+        )
+            .into_response(),
+    }
 }
 
 async fn serve_index() -> Html<String> {
@@ -629,33 +683,33 @@ fn run_access(project_path: &str, source: &str) {
     let base = Path::new(project_path);
     let access_file = base.join("heat_access").join(source);
     if !access_file.exists() {
-        eprintln!("❌ Access Failed: Missing {}", access_file.display());
-        eprintln!("👉 Create heat_access/{} with `export default {{ container: true }}` first.", source);
+        eprintln!("? Access Failed: Missing {}", access_file.display());
+        eprintln!("?? Create heat_access/{} with `export default {{ container: true }}` first.", source);
         return;
     }
     let content = fs::read_to_string(&access_file).unwrap_or_default();
     if !content.contains("export default") {
-        eprintln!("❌ Access Failed: {} is missing required `export default` container config.", source);
+        eprintln!("? Access Failed: {} is missing required `export default` container config.", source);
         return;
     }
-    println!("✅ Access Mounted: {} -> Container session active!", access_file.display());
+    println!("? Access Mounted: {} -> Container session active!", access_file.display());
 }
 
 fn run_cargo(project_path: &str) {
     let base = Path::new(project_path);
     let heat_js = base.join("heat.js");
     if !heat_js.exists() {
-        eprintln!("❌ Cargo Failed: Missing required {} (Cargo only accepts heat.js).", heat_js.display());
+        eprintln!("? Cargo Failed: Missing required {} (Cargo only accepts heat.js).", heat_js.display());
         return;
     }
     let cargo_dir = base.join(".heat-cargo");
     fs::create_dir_all(&cargo_dir).unwrap();
     let manifest = format!(
-        "{{\n  \"engine\": \"heat-cargo\",\n  \"version\": \"2.5.0\",\n  \"source\": \"heat.js\",\n  \"project\": \"{}\",\n  \"status\": \"ready\"\n}}\n",
+        "{{\n  \"engine\": \"heat-cargo\",\n  \"version\": \"3.4.0\",\n  \"source\": \"heat.js\",\n  \"project\": \"{}\",\n  \"status\": \"ready\"\n}}\n",
         base.display().to_string().replace('\\', "/")
     );
     fs::write(cargo_dir.join("cargo.manifest.json"), manifest).unwrap();
-    println!("📦 Cargo Container Created -> {}\\cargo.manifest.json", cargo_dir.display());
+    println!("?? Cargo Container Created -> {}\\cargo.manifest.json", cargo_dir.display());
 }
 
 fn run_turbo(project_path: &str) {
@@ -666,12 +720,12 @@ fn run_turbo(project_path: &str) {
     if !existing.contains("export const turbo") {
         fs::write(&cfg_path, format!("{}{}", existing, turbo_block)).unwrap();
     }
-    println!("⚡ Turbo Unified JS/TS Route active in {}", cfg_path.display());
+    println!("? Turbo Unified JS/TS Route active in {}", cfg_path.display());
 }
 
 fn run_mobile_dev(android: bool, ios: bool) {
     let mobile_dir = if Path::new("mobile").exists() { "mobile" } else { "." };
-    println!("📱 Starting Heat Universal Mobile Runtime ({}) ...", mobile_dir);
+    println!("?? Starting Heat Universal Mobile Runtime ({}) ...", mobile_dir);
     let mut args = vec!["/C", "npx", "--yes", "expo", "start"];
     if android {
         args.push("--android");
