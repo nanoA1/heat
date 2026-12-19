@@ -71,6 +71,11 @@ enum Commands {
         #[arg(default_value = ".")]
         path: String,
     },
+        Compile {
+        file: String,
+        #[arg(long)]
+        run: bool,
+    },
     Turbo {
         #[arg(default_value = ".")]
         path: String,
@@ -121,7 +126,12 @@ async fn main() {
                 Commands::Shell => run_heat_shell().await,
         Commands::Access { path, source } => run_access(&path, &source),
         Commands::Cargo { path } => run_cargo(&path),
-        Commands::Turbo { path, host } => run_turbo(&path, host.as_deref()),
+        Commands::    Compile {
+        file: String,
+        #[arg(long)]
+        run: bool,
+    },
+    Turbo { path, host } => run_turbo(&path, host.as_deref()),
     }
 }
 fn generate_heat_config(root: &Path, name: &str) -> String {
@@ -769,3 +779,63 @@ fn run_mobile_dev(android: bool, ios: bool) {
         .status();
 }
 
+
+fn run_polyglot_compile(file: &str, run_after: bool) {
+    let path = Path::new(file);
+    if !path.exists() {
+        eprintln!("File not found: {}", file);
+        return;
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("out");
+    fs::create_dir_all("dist/bin").unwrap();
+
+    match ext {
+        "py" => {
+            let out = format!("dist/bin/{}.exe", stem);
+            println!("Packaging Python via PyInstaller -> {} ...", out);
+            let status = Command::new("pyinstaller")
+                .args(["--onefile", "--distpath", "dist/bin", "--workpath", "dist/build", "--specpath", "dist", file])
+                .status();
+            if status.map(|s| s.success()).unwrap_or(false) {
+                println!("PyInstaller build complete: {}", out);
+                if run_after { let _ = Command::new(&out).status(); }
+            } else {
+                eprintln!("PyInstaller failed (ensure `pip install pyinstaller` is installed in PATH).");
+            }
+        }
+        "go" => {
+            let out = format!("dist/bin/{}.exe", stem);
+            println!("Compiling Go -> {} ...", out);
+            let status = Command::new("go").args(["build", "-o", &out, file]).status();
+            if status.map(|s| s.success()).unwrap_or(false) {
+                println!("Go build complete: {}", out);
+                if run_after { let _ = Command::new(&out).status(); }
+            } else {
+                eprintln!("Go compilation failed (ensure `go` is installed in PATH).");
+            }
+        }
+        "java" => {
+            println!("Compiling Java -> dist/bin/{}.class ...", stem);
+            let status = Command::new("javac").args(["-d", "dist/bin", file]).status();
+            if status.map(|s| s.success()).unwrap_or(false) {
+                println!("Java build complete: dist/bin/{}.class", stem);
+                if run_after { let _ = Command::new("java").args(["-cp", "dist/bin", stem]).status(); }
+            } else {
+                eprintln!("Java compilation failed (ensure `javac` JDK is installed in PATH).");
+            }
+        }
+        "c" => {
+            let out = format!("dist/bin/{}.exe", stem);
+            println!("Compiling C -> {} ...", out);
+            let status = Command::new("gcc").args([file, "-o", &out]).status();
+            if status.map(|s| s.success()).unwrap_or(false) {
+                println!("C build complete: {}", out);
+                if run_after { let _ = Command::new(&out).status(); }
+            } else {
+                eprintln!("C compilation failed (ensure `gcc` is installed in PATH).");
+            }
+        }
+        _ => eprintln!("Unsupported file extension '.{}'. Supported: .py, .go, .java, .c", ext),
+    }
+}
