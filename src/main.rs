@@ -32,7 +32,7 @@ const HEAT_SERVER_JS: &str = include_str!("../runtime/heat-server.js");
 const HEAT_TERMINAL_HTML: &str = include_str!("../runtime/heat-terminal-ui.html");
 
 #[derive(ClapParser)]
-#[command(name = "heat", version = "3.5.0", about = "Full-stack Rust web & mobile runtime")]
+#[command(name = "heat", version = "3.6.0", about = "Full-stack Rust web & mobile runtime")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -191,7 +191,7 @@ fn create_project(name: &str, mobile: bool) {
     "ios": "expo start --ios"
   }},
   "dependencies": {{
-    "expo": "~53.5.0",
+    "expo": "~53.6.0",
     "react": "18.3.1",
     "react-native": "0.76.0",
     "axios": "^1.7.0",
@@ -557,7 +557,7 @@ async fn run_dev_server() {
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
         .await
         .unwrap();
-    println!("HEAT v3.5.0 running at http://localhost:{}", port);
+    println!("HEAT v3.6.0 running at http://localhost:{}", port);
     axum::serve(listener, app).await.unwrap();
     
 }
@@ -707,7 +707,7 @@ fn run_cargo(project_path: &str) {
     let cargo_dir = base.join(".heat-cargo");
     fs::create_dir_all(&cargo_dir).unwrap();
     let manifest = format!(
-        "{{\n  \"engine\": \"heat-cargo\",\n  \"version\": \"3.5.0\",\n  \"source\": \"heat.js\",\n  \"project\": \"{}\",\n  \"status\": \"ready\"\n}}\n",
+        "{{\n  \"engine\": \"heat-cargo\",\n  \"version\": \"3.6.0\",\n  \"source\": \"heat.js\",\n  \"project\": \"{}\",\n  \"status\": \"ready\"\n}}\n",
         base.display().to_string().replace('\\', "/")
     );
     fs::write(cargo_dir.join("cargo.manifest.json"), manifest).unwrap();
