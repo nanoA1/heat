@@ -127,6 +127,7 @@ async fn main() {
         Commands::Access { path, source } => run_access(&path, &source),
         Commands::Cargo { path } => run_cargo(&path),
         Commands::Turbo { path, host } => run_turbo(&path, host.as_deref()),
+        Commands::Compile { file, run } => run_polyglot_compile(&file, run),
     }
 }
 fn generate_heat_config(root: &Path, name: &str) -> String {
