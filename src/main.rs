@@ -126,12 +126,7 @@ async fn main() {
                 Commands::Shell => run_heat_shell().await,
         Commands::Access { path, source } => run_access(&path, &source),
         Commands::Cargo { path } => run_cargo(&path),
-        Commands::    Compile {
-        file: String,
-        #[arg(long)]
-        run: bool,
-    },
-    Turbo { path, host } => run_turbo(&path, host.as_deref()),
+        Commands::Turbo { path, host } => run_turbo(&path, host.as_deref()),
     }
 }
 fn generate_heat_config(root: &Path, name: &str) -> String {
